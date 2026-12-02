@@ -187,6 +187,8 @@ def test_run_reimport(
     assert catalog.catalog_info.ra_column == old_cat.catalog_info.ra_column
     assert catalog.catalog_info.dec_column == old_cat.catalog_info.dec_column
     assert catalog.catalog_info.total_rows == old_cat.catalog_info.total_rows
+    assert catalog.catalog_info.healpix_column == old_cat.catalog_info.healpix_column == "_healpix_29"
+    assert catalog.catalog_info.healpix_order == old_cat.catalog_info.healpix_order == 29
     assert len(old_cat.catalog_info.default_columns) > 0
     assert catalog.catalog_info.default_columns == old_cat.catalog_info.default_columns
     extra_properties = catalog.catalog_info.extra_dict()
