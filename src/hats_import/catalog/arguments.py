@@ -187,7 +187,7 @@ class ImportArguments(RuntimeArguments):
                     "hats_skymap_alt_orders": self.skymap_alt_orders,
                 }
             )
-        if self.add_healpix_29:
+        if self.add_healpix_29 or self.use_healpix_29:
             info.update(
                 {
                     "hats_col_healpix": SPATIAL_INDEX_COLUMN,
