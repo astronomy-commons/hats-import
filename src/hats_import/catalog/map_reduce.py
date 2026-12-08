@@ -435,7 +435,12 @@ def split_pixels(
                 else:
                     filtered_data = data.filter(unique_inverse == unique_index)
 
-                pq.write_table(filtered_data, output_file.path, filesystem=output_file.fs)
+                pq.write_table(
+                    filtered_data,
+                    output_file.path,
+                    filesystem=output_file.fs,
+                    **import_io.intermediate_parquet_write_options(),
+                )
                 del filtered_data
 
         ResumePlan.splitting_key_done(tmp_path=resume_path, splitting_key=splitting_key)
