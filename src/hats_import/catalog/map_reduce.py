@@ -435,7 +435,15 @@ def split_pixels(
                 else:
                     filtered_data = data.filter(unique_inverse == unique_index)
 
-                pq.write_table(filtered_data, output_file.path, filesystem=output_file.fs)
+                pq.write_table(
+                    filtered_data,
+                    output_file.path,
+                    filesystem=output_file.fs,
+                    ## Minimize the additional time to compress files on write - these are temp.
+                    use_dictionary=False,
+                    write_statistics=False,
+                    compression="lz4",
+                )
                 del filtered_data
 
         ResumePlan.splitting_key_done(tmp_path=resume_path, splitting_key=splitting_key)
