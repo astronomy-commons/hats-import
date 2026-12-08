@@ -75,3 +75,13 @@ def directory_has_contents(pointer: str | Path | UPath) -> bool:
     pointer = get_upath(pointer)
 
     return next(pointer.rglob("*"), None) is not None
+
+
+def intermediate_parquet_write_options():
+    """Additional options to pass to `pq.write_table` when creating intermediate
+    parquet files. These are temporary, and should not use long-running compression."""
+    return {
+        "use_dictionary": False,
+        "write_statistics": False,
+        "compression": "lz4",
+    }

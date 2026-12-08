@@ -6,6 +6,7 @@ from hats.io import file_io, paths
 from hats.pixel_math.healpix_pixel import HealpixPixel
 from hats.pixel_math.spatial_index import spatial_index_to_healpix
 
+import hats_import.file_io as import_io
 from hats_import.margin_cache.margin_cache_resume_plan import MarginCachePlan
 from hats_import.pipeline_resume_plan import get_pixel_cache_directory, print_task_failure
 
@@ -107,7 +108,12 @@ def _to_pixel_shard(
 
         margin_data = margin_data.sort_by(healpix_column)
 
-        pq.write_table(margin_data, shard_path.path, filesystem=shard_path.fs)
+        pq.write_table(
+            margin_data,
+            shard_path.path,
+            filesystem=shard_path.fs,
+            **import_io.intermediate_parquet_write_options(),
+        )
     return num_rows
 
 

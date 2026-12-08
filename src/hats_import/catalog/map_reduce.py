@@ -439,10 +439,7 @@ def split_pixels(
                     filtered_data,
                     output_file.path,
                     filesystem=output_file.fs,
-                    ## Minimize the additional time to compress files on write - these are temp.
-                    use_dictionary=False,
-                    write_statistics=False,
-                    compression="lz4",
+                    **import_io.intermediate_parquet_write_options(),
                 )
                 del filtered_data
 
