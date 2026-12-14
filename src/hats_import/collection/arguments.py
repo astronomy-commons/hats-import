@@ -104,7 +104,11 @@ class CollectionArguments(RuntimeArguments):
         if "margin_threshold" not in kwargs and "margin_order" not in kwargs:
             raise ValueError("Margin threshold required, either in arcseconds or HEALPix order.")
 
-        margin_threshold = kwargs["margin_threshold"] or hp.order2mindist(kwargs["margin_order"]) * 60
+        margin_threshold = (
+            kwargs["margin_threshold"]
+            if kwargs.get("margin_threshold") is not None
+            else hp.order2mindist(kwargs["margin_order"]) * 60
+        )
 
         useful_kwargs = self._get_subarg_dict()
         useful_kwargs.update(kwargs)

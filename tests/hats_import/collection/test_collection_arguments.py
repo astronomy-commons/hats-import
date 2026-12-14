@@ -205,6 +205,23 @@ def test_margin_bad_values(tmp_path, small_sky_object_catalog):
         args.get_margin_args()
 
 
+def test_add_margin_with_only_margin_order(tmp_path, small_sky_object_catalog):
+    args = (
+        CollectionArguments(
+            output_artifact_name="small_sky_collection",
+            output_path=tmp_path,
+            progress_bar=False,
+            tmp_dir=tmp_path,
+        )
+        .catalog(
+            catalog_path=small_sky_object_catalog,
+        )
+        .add_margin(margin_order=5)
+    )
+
+    assert len(args.margin_kwargs) == 1
+    assert args.margin_kwargs[0]["margin_order"] == 5
+
 def test_collection_properties_basic(tmp_path, blank_data_dir):
     args = CollectionArguments(
         output_artifact_name="good_name",
