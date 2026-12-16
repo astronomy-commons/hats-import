@@ -290,7 +290,6 @@ def assert_text_file_matches():
         assert os.path.exists(file_name), f"file not found [{file_name}]"
         with open(
             file_name,
-            "r",
             encoding="utf-8",
         ) as metadata_file:
             contents = metadata_file.readlines()

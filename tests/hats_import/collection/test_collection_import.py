@@ -105,7 +105,7 @@ def test_import_collection(
     assert collection.collection_path == args.catalog_path
 
     ## Don't worry about order for this equality test.
-    assert set(collection.all_margins) == set(["small_sky_50arcs", "small_sky_5arcs"])
+    assert set(collection.all_margins) == {"small_sky_50arcs", "small_sky_5arcs"}
     assert collection.all_indexes == {"object_id": "small_sky_object_id", "source_id": "small_sky_source_id"}
 
 
@@ -171,7 +171,7 @@ def test_import_collection_resume_supplemental(
     ## What we really are testing here is that the margins are included in the
     ## Collection properties, even though they were created by a previous (unsuccessful) run
     ## of the pipeline, and were not included in the properties file at that time.
-    assert set(collection.all_margins) == set(["small_sky_50arcs", "small_sky_5arcs"])
+    assert set(collection.all_margins) == {"small_sky_50arcs", "small_sky_5arcs"}
     assert collection.all_indexes == {"object_id": "small_sky_object_id", "source_id": "small_sky_source_id"}
 
 

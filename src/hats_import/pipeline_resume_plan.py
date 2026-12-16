@@ -222,7 +222,7 @@ class PipelineResumePlan:
 
         log_file_path = import_io.append_paths_to_pointer(self.tmp_path, self.ORIGINAL_INPUT_PATHS)
         try:
-            with open(log_file_path, "r", encoding="utf-8") as file_handle:
+            with open(log_file_path, encoding="utf-8") as file_handle:
                 contents = file_handle.readlines()
             contents = [path.strip() for path in contents]
             original_input_paths = list(set(contents))
