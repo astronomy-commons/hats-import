@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from hats.catalog import (
     CatalogType,
     CollectionProperties,
@@ -64,7 +66,8 @@ def collection_properties(args: ExtensionArguments) -> CollectionProperties:
     """Properties of the collection which holds the core. It lists the core's
     margins and indexes, and the new extension."""
     all_extensions = {args.extension_alias: f"{args.extension.name}.properties"}
-    return CollectionProperties(**(_collection_info(args, args.core) | {"all_extensions": all_extensions}))
+    info: dict[str, Any] = _collection_info(args, args.core) | {"all_extensions": all_extensions}
+    return CollectionProperties(**info)
 
 
 def extension_collection_properties(args: ExtensionArguments) -> CollectionProperties:
