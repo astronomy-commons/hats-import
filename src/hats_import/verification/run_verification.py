@@ -55,7 +55,7 @@ def run(args: VerificationArguments) -> "Verifier":
 
 def now() -> str:
     """Get the current time as a string."""
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y/%m/%d %H:%M:%S %Z")
+    return datetime.datetime.now(datetime.UTC).strftime("%Y/%m/%d %H:%M:%S %Z")
 
 
 @dataclass(kw_only=True, frozen=True)
