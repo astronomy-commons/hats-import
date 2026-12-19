@@ -126,9 +126,12 @@ def reduce_margin_shards(
     delete_intermediate_parquet_files,
     npix_suffix,
     npix_parquet_name,
+    sort_options,
     write_table_kwargs,
 ):
     """Reduce all partition pixel directories into a single file"""
+    write_table_kwargs = write_table_kwargs.copy() if write_table_kwargs else {}
+
     try:
         healpix_pixel = HealpixPixel(partition_order, partition_pixel)
         shard_dir = get_pixel_cache_directory(intermediate_directory, healpix_pixel)
@@ -140,6 +143,17 @@ def reduce_margin_shards(
                 margin_cache_file_path = paths.new_pixel_catalog_file(
                     output_path, healpix_pixel, npix_suffix=npix_suffix, npix_parquet_name=npix_parquet_name
                 )
+                if sort_options:
+                    margin_table = margin_table.sort_by(
+                        sort_options.sort_keys, null_placement=sort_options.null_placement
+                    )
+
+                    write_table_kwargs["sorting_columns"] = pq.SortingColumn.from_ordering(
+                        margin_table.schema,
+                        sort_options.sort_keys,
+                        null_placement=sort_options.null_placement,
+                    )
+
                 write_table_kwargs = file_io.get_parquet_write_table_kwargs(
                     margin_table.schema, write_table_kwargs=write_table_kwargs
                 )
