@@ -75,6 +75,13 @@ def test_margin_cache_gen(small_sky_source_catalog, tmp_path, dask_client):
     assert metadata.num_row_groups == 1
     assert metadata.row_group(0).column(0).compression == "ZSTD"
 
+    # Check that data is sorted the same as the catalog partitions
+    main_metadata = pq.read_metadata(
+        paths.pixel_catalog_file(small_sky_source_catalog, HealpixPixel(norder, npix))
+    )
+    assert metadata.row_group(0).sorting_columns == main_metadata.row_group(0).sorting_columns
+    assert data["_healpix_29"].is_monotonic_increasing
+
 
 @pytest.mark.dask()
 def test_margin_cache_gen_negative_pixels(small_sky_source_catalog, tmp_path, dask_client):
