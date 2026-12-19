@@ -1,3 +1,9 @@
+from __future__ import annotations
+
+from collections import namedtuple
+from typing import TYPE_CHECKING
+
+import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 from hats.catalog import PartitionInfo
 from hats.io import file_io, parquet_metadata, paths
@@ -7,7 +13,32 @@ from hats.io.validation import is_valid_catalog
 import hats_import.margin_cache.margin_cache_map_reduce as mcmr
 from hats_import.margin_cache.margin_cache_resume_plan import MarginCachePlan
 
+if TYPE_CHECKING:
+    from hats_import.margin_cache.margin_cache_arguments import MarginCacheArguments
+
 # pylint: disable=too-many-locals,too-many-arguments,too-many-statements
+
+
+# namedtuple replica of pyarrow's SortOptions because pyarrow is not pickleable
+_SortOptions = namedtuple("_SortOptions", ("sort_keys", "null_placement"))
+
+
+def _get_sort_ordering(args: MarginCacheArguments) -> _SortOptions | None:
+    """Get data sorting information from the source catalog."""
+    # Assumes all main catalog partition files share the same sort order.
+    first_partition = paths.pixel_catalog_file(
+        args.input_catalog_path,
+        args.catalog.get_healpix_pixels()[0],
+        npix_suffix=args.catalog.catalog_info.npix_suffix,
+    )
+    first_file = ds.dataset(first_partition.path, filesystem=first_partition.fs, format="parquet").files[0]
+    metadata = pq.read_metadata(first_file, filesystem=first_partition.fs)
+    if metadata.num_row_groups == 0 or not metadata.row_group(0).sorting_columns:
+        return None
+    sort_keys, null_placement = pq.SortingColumn.to_ordering(
+        metadata.schema.to_arrow_schema(), metadata.row_group(0).sorting_columns
+    )
+    return _SortOptions(sort_keys, null_placement)
 
 
 def generate_margin_cache(args, client):
@@ -48,6 +79,7 @@ def generate_margin_cache(args, client):
         step_progress.update(1)
 
     if not resume_plan.is_reducing_done():
+        sort_options = _get_sort_ordering(args)
         futures = []
         for reducing_key, pix in resume_plan.get_remaining_reduce_keys():
             futures.append(
@@ -61,6 +93,7 @@ def generate_margin_cache(args, client):
                     delete_intermediate_parquet_files=args.delete_intermediate_parquet_files,
                     npix_suffix=args.npix_suffix,
                     npix_parquet_name=args.npix_parquet_name,
+                    sort_options=sort_options,
                     write_table_kwargs=args.write_table_kwargs,
                 )
             )

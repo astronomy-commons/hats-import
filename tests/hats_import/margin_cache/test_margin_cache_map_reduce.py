@@ -1,4 +1,5 @@
 import os
+from collections import namedtuple
 from unittest.mock import patch
 
 import numpy as np
@@ -171,6 +172,7 @@ def test_reduce_margin_shards(tmp_path):
         delete_intermediate_parquet_files=False,
         npix_suffix=".parquet",
         npix_parquet_name=None,
+        sort_options=None,
         write_table_kwargs=None,
     )
 
@@ -189,6 +191,7 @@ def test_reduce_margin_shards(tmp_path):
         delete_intermediate_parquet_files=True,
         npix_suffix=None,
         npix_parquet_name=None,
+        sort_options=None,
         write_table_kwargs=None,
     )
 
@@ -196,6 +199,54 @@ def test_reduce_margin_shards(tmp_path):
 
     validate_result_dataframe(result_path, 720)
     assert not os.path.exists(shard_dir)
+
+
+def test_reduce_margin_shards_sorted(tmp_path):
+    """Margin partitions are sorted and record the given sort ordering."""
+    intermediate_dir = tmp_path / "intermediate"
+    partition_dir = get_pixel_cache_directory(intermediate_dir, HealpixPixel(1, 21))
+    shard_dir = paths.pixel_directory(partition_dir, 1, 21)
+
+    os.makedirs(shard_dir)
+    os.makedirs(intermediate_dir / "reducing")
+
+    first_shard_path = paths.pixel_catalog_file(partition_dir, HealpixPixel(1, 0))
+    second_shard_path = paths.pixel_catalog_file(partition_dir, HealpixPixel(1, 1))
+
+    data_shard_df_1 = pd.DataFrame({"_healpix_29": [3, 1, 2], "mag": [1.0, 2.0, 3.0]})
+    data_shard_df_2 = pd.DataFrame({"_healpix_29": [2, 1, 0], "mag": [4.0, 5.0, 6.0]})
+
+    data_shard_df_1.to_parquet(first_shard_path)
+    data_shard_df_2.to_parquet(second_shard_path)
+
+    _SortOptions = namedtuple("SortOptions", ("sort_keys", "null_placement"))
+    sort_options = _SortOptions(
+        (("_healpix_29", "ascending"), ("mag", "descending")), null_placement="at_end"
+    )
+
+    margin_cache_map_reduce.reduce_margin_shards(
+        intermediate_dir,
+        "1_21",
+        tmp_path,
+        1,
+        21,
+        delete_intermediate_parquet_files=False,
+        npix_suffix=".parquet",
+        npix_parquet_name=None,
+        sort_options=sort_options,
+        write_table_kwargs=None,
+    )
+
+    result_path = paths.pixel_catalog_file(tmp_path, HealpixPixel(1, 21))
+    result = pd.read_parquet(result_path)
+    assert result["_healpix_29"].tolist() == [0, 1, 1, 2, 2, 3]
+    assert result["mag"].tolist() == [6.0, 5.0, 2.0, 4.0, 3.0, 1.0]
+
+    metadata = pq.read_metadata(result_path)
+    result_sort_keys, result_null_placement = pq.SortingColumn.to_ordering(
+        metadata.schema.to_arrow_schema(), metadata.row_group(0).sorting_columns
+    )
+    assert result_sort_keys, result_null_placement == sort_options
 
 
 def test_map_pixel_shards_no_match(tmp_path, test_data_dir, small_sky_source_catalog):
