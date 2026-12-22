@@ -23,9 +23,10 @@ dependencies = [
     "hats>=0.12.0,<0.13.0",
     "matplotlib>=3.10.1",
     "nested-pandas>=0.7.2,<0.8.0",
-    "numpy>=2.2.0,<3", 
+    "numpy>=2.2.0,<3",
     "packaging>=26.1",
     "pandas>=3.0",
+    "pyarrow>=25.0.0", # Using new Dataset.sort_by() input format.
     "tqdm>=4.59.0",
     "universal-pathlib",
 ]
