@@ -143,7 +143,7 @@ def reduce_margin_shards(
                 margin_cache_file_path = paths.new_pixel_catalog_file(
                     output_path, healpix_pixel, npix_suffix=npix_suffix, npix_parquet_name=npix_parquet_name
                 )
-                if sort_options:
+                if sort_options is None:
                     # sort_by() wants specified null_placement with every column.
                     # Pyarrow parquet API will hopefully catch up soon.
                     sort_keys = (
