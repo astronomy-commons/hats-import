@@ -148,7 +148,9 @@ def generate_margin_cache(args, client):
         margin_catalog_info.to_properties_file(args.catalog_path)
         step_progress.update(1)
 
-        file_io.remove_directory(args.tmp_path, ignore_errors=True)
+        # Respect delete_intermediate_parquet_files / delete_resume_log_files,
+        # as the catalog pipeline does, instead of always removing tmp_path.
+        resume_plan.clean_resume_files()
         step_progress.update(1)
 
         if args.create_partition_info_png and total_rows > 0:
