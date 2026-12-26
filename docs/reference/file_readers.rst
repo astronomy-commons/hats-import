@@ -79,6 +79,161 @@ dataframes or tables corresponding to each row group in the Parquet file.
         ...
     )
 
+Nested and Tensor Columns
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Catalogs often carry more than one value per row: a light curve for each
+object, or a small image cutout. For these to be recognised by
+`nested-pandas <https://nested-pandas.readthedocs.io/en/latest/>`_ in the
+imported catalog, the table yielded by your file reader must use the
+corresponding Arrow types:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Column kind
+     - Arrow type to yield
+     - Detected by nested-pandas as
+   * - Nested (e.g. a light curve: several aligned, variable-length
+       subcolumns per row)
+     - struct of lists, e.g.
+       ``struct<mjd: list<double>, mag: list<double>>``
+     - ``NestedDtype``, listed in ``nested_columns``
+   * - Tensor (e.g. an image cutout: a fixed-shape array per row)
+     - fixed-shape tensor extension type, e.g.
+       ``extension<arrow.fixed_shape_tensor[value_type=float, shape=[5,5]]>``
+     - ``TensorDtype``
+   * - Fixed-length 1-D values (e.g. polynomial coefficients)
+     - fixed-size list, e.g. ``fixed_size_list<double>[10]``
+     - a plain pyarrow-backed column (neither nested nor tensor)
+
+Yielding a ``pyarrow.Table`` is the most direct way to control these
+types, as pyarrow tables pass through the pipeline unchanged.
+
+Generating a nested column
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Build one list array per subcolumn (the lists in each row must all have
+the same length, as they describe the same observations), then combine
+them into a struct array:
+
+.. code-block:: python
+
+    import pyarrow as pa
+
+    light_curve = pa.StructArray.from_arrays(
+        [
+            pa.array([[1.0, 2.0], [3.0]]),        # mjd, per object
+            pa.array([[10.0, 11.0], [12.0]]),     # mag, per object
+            pa.array([["g", "r"], ["g"]]),         # band, per object
+        ],
+        fields=[
+            pa.field("mjd", pa.list_(pa.float64())),
+            pa.field("mag", pa.list_(pa.float64())),
+            pa.field("band", pa.list_(pa.string())),
+        ],
+    )
+
+Note the struct-of-lists layout. The transposed list-of-structs layout
+(``list<struct<mjd: double, mag: double>>``) is *not* equivalent on
+disk: individual subcolumns such as ``lc.mjd`` cannot be loaded on
+their own from a catalog stored that way. If your input data arrives
+as a list of structs, convert it before yielding:
+
+.. code-block:: python
+
+    from nested_pandas.nestedframe.io import from_pyarrow
+
+    table = pa.Table.from_pandas(
+        from_pyarrow(table).to_pandas(), preserve_index=False
+    ).replace_schema_metadata()
+
+Generating a tensor column
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Every row must hold an array of the same shape and element type. From
+a numpy array with one extra leading (row) dimension:
+
+.. code-block:: python
+
+    import numpy as np
+    import pyarrow as pa
+
+    cutouts = np.zeros((n_rows, 5, 5), dtype=np.float32)
+    flux = pa.FixedShapeTensorArray.from_numpy_ndarray(cutouts)
+
+Equivalently, ``pa.FixedShapeTensorArray.from_storage`` wraps a
+fixed-size list array whose list size is the product of the tensor
+shape, with ``pa.fixed_shape_tensor(pa.float32(), (5, 5))`` as the
+tensor type. Do not yield the flattened fixed-size list on its own
+unless you really want a plain list column: nested-pandas will not
+detect it as a tensor, and the tensor shape is lost.
+
+Putting it together in a reader
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. code-block:: python
+
+    class LightCurveReader(InputReader):
+        def read(self, input_file, read_columns=None):
+            table = pa.table(
+                {
+                    "id": ids,
+                    "ra": ras,
+                    "dec": decs,
+                    "lc": light_curve,   # struct of lists, as above
+                    "flux": flux,        # fixed-shape tensor, as above
+                }
+            )
+            if read_columns is not None:
+                table = table.select(read_columns)
+            yield table
+
+Built-in readers
+^^^^^^^^^^^^^^^^
+
+- ``FitsReader`` converts multi-dimensional FITS columns for you. A
+  column with one extra dimension becomes a fixed-size list. A column
+  with two or more extra dimensions (e.g. a 5x5 cutout) becomes a
+  fixed-shape tensor only when you pass ``flatten_tensors=False``;
+  the default, ``flatten_tensors=True``, flattens it into a
+  fixed-size list (25 values for a 5x5 cutout), which is not detected
+  as a tensor column.
+
+  .. code-block:: python
+
+      args = ImportArguments(
+          file_reader=FitsReader(flatten_tensors=False),
+          ...
+      )
+
+- ``ParquetPyarrowReader`` and ``IndexedParquetReader`` preserve the
+  types stored in the input files, so those files must already store
+  nested columns as struct-of-lists and tensor columns as
+  fixed-shape tensors.
+- ``ParquetPandasReader`` reads through pandas, which converts a
+  list-of-structs column into the struct-of-lists layout.
+
+Checking the result
+^^^^^^^^^^^^^^^^^^^
+
+Before running a full import, check that nested-pandas detects your
+columns as intended:
+
+.. code-block:: python
+
+    from nested_pandas.nestedframe.io import from_pyarrow
+
+    table = next(MyReader().read("input_file"))
+    frame = from_pyarrow(table)
+    frame.nested_columns      # e.g. ["lc"]
+    frame.get_subcolumns()    # e.g. ["lc.mjd", "lc.mag", "lc.band"]
+    frame.dtypes              # "flux" should show tensor[float, (5, 5)]
+
+After importing, the same check works on any partition file of the
+catalog with ``nested_pandas.read_parquet``, including loading a
+single nested subcolumn with ``columns=["lc.mjd"]``.
+
 Built-in Classes and Functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
