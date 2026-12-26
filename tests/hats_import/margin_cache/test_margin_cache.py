@@ -229,3 +229,44 @@ def test_margin_cache_omit_metadata(small_sky_source_catalog, tmp_path, dask_cli
     metadata_filename = os.path.join(args.catalog_path, "dataset", "_metadata")
     assert not os.path.exists(metadata_filename)
     assert catalog.catalog_path == args.catalog_path
+
+
+@pytest.mark.dask()
+@pytest.mark.parametrize(
+    "delete_intermediate,delete_resume,tmp_kept",
+    [
+        (False, True, True),
+        (True, False, True),
+        (True, True, False),
+    ],
+)
+def test_margin_cache_delete_flags(
+    small_sky_source_catalog, tmp_path, dask_client, delete_intermediate, delete_resume, tmp_kept
+):
+    """Intermediate files are only removed when both delete flags are True.
+
+    Regression test: the margin pipeline used to remove ``tmp_path``
+    unconditionally, ignoring ``delete_intermediate_parquet_files=False``
+    (and ``delete_resume_log_files=False``).
+    """
+    args = MarginCacheArguments(
+        margin_threshold=180.0,
+        input_catalog_path=small_sky_source_catalog,
+        output_path=tmp_path,
+        output_artifact_name="catalog_cache",
+        margin_order=8,
+        progress_bar=False,
+        delete_intermediate_parquet_files=delete_intermediate,
+        delete_resume_log_files=delete_resume,
+    )
+    mc.generate_margin_cache(args, dask_client)
+
+    catalog = read_hats(args.catalog_path)
+    assert catalog.on_disk
+    assert args.tmp_path.exists() is tmp_kept
+    if tmp_kept and not delete_intermediate:
+        # The intermediate margin shards survive for debugging.
+        assert list(args.tmp_path.rglob("*.parquet"))
+    if tmp_kept and not delete_resume:
+        # The resume markers survive.
+        assert list(args.tmp_path.rglob("*_done"))
