@@ -4,6 +4,7 @@ import dask.dataframe as dd
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+from dask import delayed
 from hats.io import file_io, paths
 from hats.pixel_math.spatial_index import SPATIAL_INDEX_COLUMN
 
@@ -44,6 +45,17 @@ def _read_leaf_file(
     if drop_duplicates:
         data = data.drop_duplicates()
     return data
+
+
+@delayed
+def _write_index_partition(data, output_file, schema, write_table_kwargs):
+    """Write a sorted partition with its index as a regular column and return the row count."""
+    table = pa.Table.from_pandas(data, schema=schema, preserve_index=True, nthreads=1)
+    # from_pandas adds pandas metadata even when the supplied schema has none.
+    pq.write_table(
+        table.replace_schema_metadata(), output_file.path, filesystem=output_file.fs, **write_table_kwargs
+    )
+    return len(table)
 
 
 def create_index(args, client):
@@ -97,8 +109,9 @@ def create_index(args, client):
     if args.indexing_base_column:
         data.index = data.index.rename(args.indexing_column, sorted_index=True)
 
-    meta = data._meta.reset_index()  # pylint: disable=protected-access
-    output_schema = pa.Table.from_pandas(meta, preserve_index=False).schema
+    # Preserve the physical column order (index last) when computing sorting columns.
+    meta = data._meta_nonempty  # pylint: disable=protected-access
+    output_schema = pa.Schema.from_pandas(meta, preserve_index=True).remove_metadata()
     sorting_columns = pq.SortingColumn.from_ordering(output_schema, [(args.indexing_column, "ascending")])
     write_table_kwargs = file_io.get_parquet_write_table_kwargs(
         output_schema,
@@ -106,13 +119,9 @@ def create_index(args, client):
         | (args.write_table_kwargs or {}),
     )
 
-    # Now just write it out to leaf parquet files!
-    result = data.to_parquet(
-        path=index_dir.path,
-        engine="pyarrow",
-        compute_kwargs={"partition_size": args.compute_partition_size},
-        filesystem=index_dir.fs,
-        **write_table_kwargs,
-    )
-    client.compute(result)
-    return len(data)
+    index_dir.mkdir(parents=True, exist_ok=True)
+    writes = [
+        _write_index_partition(part, index_dir / f"part.{i}.parquet", output_schema, write_table_kwargs)
+        for i, part in enumerate(data.to_delayed())
+    ]
+    return sum(client.gather(client.compute(writes)))

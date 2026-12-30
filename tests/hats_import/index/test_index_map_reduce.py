@@ -18,7 +18,6 @@ pytestmark = pytest.mark.skipif(
 @pytest.mark.dask
 def test_create_index(
     small_sky_object_catalog,
-    assert_parquet_file_index,
     tmp_path,
     dask_client,
 ):
@@ -35,14 +34,12 @@ def test_create_index(
     output_file = tmp_path / "small_sky_object_index" / "dataset" / "index" / "part.0.parquet"
 
     expected_ids = [*range(700, 831)]
-    assert_parquet_file_index(output_file, expected_ids)
-
     data_frame = pd.read_parquet(output_file, engine="pyarrow")
     npt.assert_array_equal(
         data_frame.columns,
-        ["_healpix_29", "Norder", "Npix"],
+        ["_healpix_29", "Norder", "Npix", "id"],
     )
-    assert data_frame.index.name == "id"
+    npt.assert_array_equal(data_frame["id"], expected_ids)
     assert (data_frame["Norder"] == 0).all()
 
 
@@ -62,8 +59,8 @@ def test_create_index_no_healpix_29(small_sky_object_catalog, tmp_path, dask_cli
     output_file = tmp_path / "small_sky_object_index" / "dataset" / "index" / "part.0.parquet"
 
     data_frame = pd.read_parquet(output_file, engine="pyarrow")
-    npt.assert_array_equal(data_frame.columns, ["Norder", "Npix"])
-    assert data_frame.index.name == "id"
+    npt.assert_array_equal(data_frame.columns, ["Norder", "Npix", "id"])
+    npt.assert_array_equal(data_frame["id"], np.arange(700, 831))
 
 
 @pytest.mark.dask
@@ -83,12 +80,12 @@ def test_create_index_no_order_pixel(small_sky_object_catalog, tmp_path, dask_cl
     output_file = tmp_path / "small_sky_object_index" / "dataset" / "index" / "part.0.parquet"
 
     data_frame = pd.read_parquet(output_file, engine="pyarrow")
-    npt.assert_array_equal(data_frame.columns, ["_healpix_29"])
-    assert data_frame.index.name == "id"
+    npt.assert_array_equal(data_frame.columns, ["_healpix_29", "id"])
+    npt.assert_array_equal(data_frame["id"], np.arange(700, 831))
 
 
 @pytest.mark.dask
-def test_create_index_source(small_sky_source_catalog, assert_parquet_file_index, tmp_path, dask_client):
+def test_create_index_source(small_sky_source_catalog, tmp_path, dask_client):
     """Create simple index for the source table."""
     args = IndexArguments(
         input_catalog_path=small_sky_source_catalog,
@@ -102,14 +99,12 @@ def test_create_index_source(small_sky_source_catalog, assert_parquet_file_index
     output_file = tmp_path / "small_sky_source_index" / "dataset" / "index" / "part.0.parquet"
 
     expected_ids = [*range(70_000, 87_161)]
-    assert_parquet_file_index(output_file, expected_ids)
-
     data_frame = pd.read_parquet(output_file, engine="pyarrow")
     npt.assert_array_equal(
         data_frame.columns,
-        ["_healpix_29", "Norder", "Npix"],
+        ["_healpix_29", "Norder", "Npix", "source_id"],
     )
-    assert data_frame.index.name == "source_id"
+    npt.assert_array_equal(data_frame["source_id"], expected_ids)
     assert len(data_frame) == 17161
     assert np.logical_and(data_frame["Norder"] >= 0, data_frame["Norder"] <= 2).all()
 
@@ -117,7 +112,6 @@ def test_create_index_source(small_sky_source_catalog, assert_parquet_file_index
 @pytest.mark.dask
 def test_create_index_with_divisions(
     small_sky_source_catalog,
-    assert_parquet_file_index,
     tmp_path,
     dask_client,
 ):
@@ -141,14 +135,12 @@ def test_create_index_with_divisions(
     output_file = tmp_path / "small_sky_source_index" / "dataset" / "index" / "part.0.parquet"
 
     expected_ids = [*range(70_000, 87_161)]
-    assert_parquet_file_index(output_file, expected_ids)
-
     data_frame = pd.read_parquet(output_file, engine="pyarrow")
     npt.assert_array_equal(
         data_frame.columns,
-        ["_healpix_29", "Norder", "Npix"],
+        ["_healpix_29", "Norder", "Npix", "source_id"],
     )
-    assert data_frame.index.name == "source_id"
+    npt.assert_array_equal(data_frame["source_id"], expected_ids)
     assert len(data_frame) == 17161
     assert np.logical_and(data_frame["Norder"] >= 0, data_frame["Norder"] <= 2).all()
 
@@ -156,7 +148,6 @@ def test_create_index_with_divisions(
 @pytest.mark.dask
 def test_create_index_source_by_object(
     small_sky_source_catalog,
-    assert_parquet_file_index,
     tmp_path,
     dask_client,
 ):
@@ -174,21 +165,18 @@ def test_create_index_source_by_object(
     output_file = tmp_path / "small_sky_source_index" / "dataset" / "index" / "part.0.parquet"
 
     expected_ids = np.repeat([*range(700, 831)], 131)
-    assert_parquet_file_index(output_file, expected_ids)
-
     data_frame = pd.read_parquet(output_file, engine="pyarrow")
     npt.assert_array_equal(
         data_frame.columns,
-        ["_healpix_29", "Norder", "Npix"],
+        ["_healpix_29", "Norder", "Npix", "object_id"],
     )
-    assert data_frame.index.name == "object_id"
+    npt.assert_array_equal(data_frame["object_id"], expected_ids)
     assert len(data_frame) == 17161
 
 
 @pytest.mark.dask
 def test_create_index_extra_columns(
     small_sky_source_catalog,
-    assert_parquet_file_index,
     tmp_path,
     dask_client,
 ):
@@ -206,12 +194,10 @@ def test_create_index_extra_columns(
     output_file = tmp_path / "small_sky_source_index" / "dataset" / "index" / "part.0.parquet"
 
     expected_ids = np.repeat([*range(700, 831)], 131)
-    assert_parquet_file_index(output_file, expected_ids)
-
     data_frame = pd.read_parquet(output_file, engine="pyarrow")
     npt.assert_array_equal(
         data_frame.columns,
-        ["source_ra", "_healpix_29", "Norder", "Npix"],
+        ["source_ra", "_healpix_29", "Norder", "Npix", "object_id"],
     )
-    assert data_frame.index.name == "object_id"
+    npt.assert_array_equal(data_frame["object_id"], expected_ids)
     assert len(data_frame) == 17161

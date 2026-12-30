@@ -197,6 +197,10 @@ for either pipeline success or failure.
 Output
 -------------------------------------------------------------------------------
 
+Index Parquet files store the indexing column as a regular column without
+pandas metadata. To use it as a pandas index after reading a file, call
+``df.set_index("designation")`` with the name of your indexing column.
+
 Where?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
