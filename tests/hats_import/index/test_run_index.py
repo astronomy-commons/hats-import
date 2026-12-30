@@ -63,15 +63,11 @@ def test_run_index(
         ]
     )
 
-    outfile = args.catalog_path / "dataset" / "index" / "part.0.parquet"
-    schema = pq.read_metadata(outfile).schema.to_arrow_schema()
-    assert schema.equals(basic_index_parquet_schema)
-
-    schema = pq.read_metadata(args.catalog_path / "dataset" / "_metadata").schema.to_arrow_schema()
-    assert schema.equals(basic_index_parquet_schema)
-
-    schema = pq.read_metadata(args.catalog_path / "dataset" / "_common_metadata").schema.to_arrow_schema()
-    assert schema.equals(basic_index_parquet_schema)
+    dataset = args.catalog_path / "dataset"
+    for path in (dataset / "index" / "part.0.parquet", dataset / "_metadata", dataset / "_common_metadata"):
+        metadata = pq.read_metadata(path)
+        assert metadata.schema.to_arrow_schema().equals(basic_index_parquet_schema)
+        assert b"pandas" not in (metadata.metadata or {})
 
 
 @pytest.mark.dask
@@ -165,6 +161,7 @@ def test_run_index_on_source(
         input_catalog_path=small_sky_source_catalog,
         indexing_column="source_id",
         extra_columns=["mag", "band"],
+        compute_partition_size=100_000,
         output_path=tmp_path,
         output_artifact_name="small_sky_source_id_index",
         progress_bar=False,
@@ -188,15 +185,17 @@ def test_run_index_on_source(
         ]
     )
 
-    outfile = args.catalog_path / "dataset" / "index" / "part.0.parquet"
-    schema = pq.read_metadata(outfile).schema.to_arrow_schema()
-    assert schema.equals(basic_index_parquet_schema)
-
-    schema = pq.read_metadata(args.catalog_path / "dataset" / "_metadata").schema.to_arrow_schema()
-    assert schema.equals(basic_index_parquet_schema)
-
-    schema = pq.read_metadata(args.catalog_path / "dataset" / "_common_metadata").schema.to_arrow_schema()
-    assert schema.equals(basic_index_parquet_schema)
+    dataset = args.catalog_path / "dataset"
+    parts = list((dataset / "index").glob("part.*.parquet"))
+    assert len(parts) > 1
+    assert catalog.catalog_info.total_rows == 17_161
+    for path in [*parts, dataset / "_metadata", dataset / "_common_metadata"]:
+        metadata = pq.read_metadata(path)
+        assert metadata.schema.to_arrow_schema().equals(basic_index_parquet_schema)
+        assert b"pandas" not in (metadata.metadata or {})
+        for i in range(metadata.num_row_groups):
+            sorting_column = metadata.row_group(i).sorting_columns[0]
+            assert metadata.schema.names[sorting_column.column_index] == "source_id"
 
 
 @pytest.mark.dask
@@ -204,7 +203,6 @@ def test_run_index_on_source_object_id(
     small_sky_source_catalog,
     dask_client,
     tmp_path,
-    assert_parquet_file_index,
 ):
     """Test appropriate metadata is written."""
 
@@ -240,7 +238,7 @@ def test_run_index_on_source_object_id(
     doubled_up = [706, 707, 716, 726, 730, 736, 740, 779, 780, 784, 787, 789, 790, 792, 797, 818, 820]
     doubled_up.extend(id_range)
 
-    assert_parquet_file_index(outfile, doubled_up)
+    npt.assert_array_equal(pq.read_table(outfile, columns=["object_id"])["object_id"], sorted(doubled_up))
 
     schema = pq.read_metadata(args.catalog_path / "dataset" / "_metadata").schema.to_arrow_schema()
     assert schema.equals(basic_index_parquet_schema)
